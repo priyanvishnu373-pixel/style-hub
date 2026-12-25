@@ -1,0 +1,6 @@
+{
+  "name": "Style Hub",
+  "description": "AI customer support desk for Style Hub online clothing store with verified catalog answers, delivery and return policy help, customer enquiry collection, and human escalation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

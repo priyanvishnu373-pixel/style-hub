@@ -1,0 +1,181 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'vishnusiesta@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation blueprint: Product
+    function isValidProduct(data) {
+      let requiredKeys = [
+        'id', 'name', 'category', 'currency', 'color', 'material',
+        'sizes', 'stockStatus', 'stockNote', 'description', 'createdAt', 'updatedAt'
+      ];
+      let allowedKeys = [
+        'id', 'name', 'category', 'price', 'currency', 'color', 'material',
+        'sizes', 'stockQuantity', 'stockStatus', 'stockNote', 'description',
+        'image', 'imageCrop', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        isValidId(data.id) &&
+        data.id.size() <= 60 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+        (!('price' in data) || data.price == null || (data.price is number && data.price >= 0 && data.price <= 1000000)) &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 4 &&
+        data.color is string && data.color.size() >= 1 && data.color.size() <= 60 &&
+        data.material is string && data.material.size() >= 1 && data.material.size() <= 80 &&
+        data.sizes is list && data.sizes.size() <= 20 &&
+        (data.sizes.size() == 0 || (data.sizes[0] is string && data.sizes[0].size() <= 20)) &&
+        (!('stockQuantity' in data) || data.stockQuantity == null || (data.stockQuantity is int && data.stockQuantity >= 0 && data.stockQuantity <= 100000)) &&
+        data.stockStatus in ['in_stock', 'low_stock', 'out_of_stock', 'unavailable'] &&
+        data.stockNote is string && data.stockNote.size() <= 160 &&
+        data.description is string && data.description.size() <= 400 &&
+        (!('image' in data) || data.image == null || (data.image is string && data.image.size() <= 240 && data.image.matches('^/[^/].*$'))) &&
+        (!('imageCrop' in data) || data.imageCrop == null || data.imageCrop in ['softbox-trim']) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: StorePolicy
+    function isValidPolicy(data) {
+      let requiredKeys = ['storeName', 'delivery', 'returns', 'supportHours', 'extraNotes', 'updatedAt'];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(requiredKeys) &&
+        data.storeName is string && data.storeName.size() >= 2 && data.storeName.size() <= 80 &&
+        data.delivery is string && data.delivery.size() >= 3 && data.delivery.size() <= 200 &&
+        data.returns is string && data.returns.size() >= 3 && data.returns.size() <= 240 &&
+        data.supportHours is string && data.supportHours.size() >= 3 && data.supportHours.size() <= 120 &&
+        data.extraNotes is string && data.extraNotes.size() <= 800 &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Enquiry
+    function isValidEnquiry(data) {
+      let requiredKeys = [
+        'referenceId', 'kind', 'customerName', 'contact', 'topic',
+        'summary', 'priority', 'status', 'createdAt', 'updatedAt'
+      ];
+      let allowedKeys = [
+        'referenceId', 'kind', 'customerName', 'contact', 'orderReference',
+        'relatedProduct', 'topic', 'summary', 'priority', 'status', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(requiredKeys) &&
+        data.keys().hasOnly(allowedKeys) &&
+        data.referenceId is string && data.referenceId.matches('^SH-(ENQ|ESC)-[0-9]{4}$') &&
+        data.kind in ['enquiry', 'escalation'] &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+        data.contact is string && data.contact.size() >= 5 && data.contact.size() <= 160 &&
+        (!('orderReference' in data) || (data.orderReference is string && data.orderReference.size() <= 40 && data.orderReference.matches('^[A-Za-z0-9#\\-_ ]+$'))) &&
+        (!('relatedProduct' in data) || (data.relatedProduct is string && data.relatedProduct.size() <= 120)) &&
+        data.topic is string && data.topic.size() >= 3 && data.topic.size() <= 120 &&
+        data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 1000 &&
+        data.priority in ['normal', 'high'] &&
+        data.status in ['open', 'in_review', 'resolved'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Staff admin records (read self or admin; writes denied from client)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isVerifiedUser() && (request.auth.uid == adminId || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // Authoritative product catalogue (public read, admin-only write)
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isVerifiedUser() && isValidId(productId) && isValidProduct(incoming()) &&
+        incoming().id == productId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(productId) && isValidProduct(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'price', 'currency', 'color', 'material',
+          'sizes', 'stockQuantity', 'stockStatus', 'stockNote', 'description',
+          'image', 'imageCrop', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(productId) && isAdmin();
+    }
+
+    // Authoritative store policy document (public get on 'store', admin-only write)
+    match /policies/{policyId} {
+      allow get: if isValidId(policyId) && policyId == 'store';
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(policyId) && policyId == 'store' &&
+        isValidPolicy(incoming()) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() && isValidId(policyId) && policyId == 'store' &&
+        isValidPolicy(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName', 'delivery', 'returns', 'supportHours', 'extraNotes', 'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if false;
+    }
+
+    // Customer enquiries & escalations (publicly creatable with strict validation; PII isolated to admins)
+    match /enquiries/{enquiryId} {
+      allow get: if isVerifiedUser() && isValidId(enquiryId) && isAdmin();
+      allow list: if isVerifiedUser() && isAdmin();
+      allow create: if isValidId(enquiryId) &&
+        isValidEnquiry(incoming()) &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(enquiryId) &&
+        isValidEnquiry(incoming()) &&
+        incoming().referenceId == existing().referenceId &&
+        incoming().kind == existing().kind &&
+        incoming().customerName == existing().customerName &&
+        incoming().contact == existing().contact &&
+        incoming().topic == existing().topic &&
+        incoming().summary == existing().summary &&
+        incoming().priority == existing().priority &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(enquiryId) && isAdmin();
+    }
+  }
+}

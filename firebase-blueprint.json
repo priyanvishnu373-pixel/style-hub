@@ -1,0 +1,248 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorised Style Hub staff member record granting access to enquiry management and catalogue editing.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["email", "role"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Authoritative Style Hub clothing product with verified price, sizes, and stock quantity.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "price": {
+          "type": "number",
+          "description": "Unit price or null when unavailable."
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "material": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "sizes": {
+          "type": "array",
+          "description": "Bounded list of available sizes (max 20)."
+        },
+        "stockQuantity": {
+          "type": "integer",
+          "description": "Non-negative stock count or null when unavailable."
+        },
+        "stockStatus": {
+          "type": "string",
+          "enum": ["in_stock", "low_stock", "out_of_stock", "unavailable"]
+        },
+        "stockNote": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "imageCrop": {
+          "type": "string",
+          "enum": ["softbox-trim"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "currency",
+        "color",
+        "material",
+        "sizes",
+        "stockStatus",
+        "stockNote",
+        "description",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StorePolicy": {
+      "title": "StorePolicy",
+      "description": "Authoritative Style Hub delivery, returns, and customer support hours policy.",
+      "type": "object",
+      "properties": {
+        "storeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "delivery": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "returns": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 240
+        },
+        "supportHours": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "extraNotes": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "storeName",
+        "delivery",
+        "returns",
+        "supportHours",
+        "extraNotes",
+        "updatedAt"
+      ]
+    },
+    "Enquiry": {
+      "title": "Enquiry",
+      "description": "Customer enquiry or human escalation submitted via the Enquiries form or AI support chat.",
+      "type": "object",
+      "properties": {
+        "referenceId": {
+          "type": "string",
+          "minLength": 11,
+          "maxLength": 12,
+          "pattern": "^SH-(ENQ|ESC)-[0-9]{4}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["enquiry", "escalation"]
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "contact": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "orderReference": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[A-Za-z0-9#\\-_ ]+$"
+        },
+        "relatedProduct": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["normal", "high"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_review", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "referenceId",
+        "kind",
+        "customerName",
+        "contact",
+        "topic",
+        "summary",
+        "priority",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted admin role records checked by Firestore rules."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Publicly readable authoritative clothing catalogue managed by Style Hub staff."
+    },
+    "/policies/{policyId}": {
+      "schema": { "$ref": "#/entities/StorePolicy" },
+      "description": "Single authoritative store policy document at /policies/store."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Customer enquiries and escalations (publicly creatable with strict validation, readable/mutable by staff admins only)."
+    }
+  }
+}
